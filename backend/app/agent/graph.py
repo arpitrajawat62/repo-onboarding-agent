@@ -30,21 +30,22 @@ def _chat(messages: list, json_mode: bool = False, name: str = "llm", retries: i
     if json_mode:
         kwargs["response_format"] = {"type": "json_object"}
 
+    last_error = None
     for attempt in range(1, retries + 1):
         try:
             return _llm_client.chat.completions.create(**kwargs)
-        except RateLimitError:
+        except RateLimitError as e:
+            last_error = e
             wait = 5 * attempt
             print(f"  [{name}] rate limited, waiting {wait}s (attempt {attempt}/{retries})")
             time.sleep(wait)
-        except APIConnectionError:
-            print(f"  [{name}] connection problem, retrying (attempt {attempt}/{retries})")
+        except APIConnectionError as e:
+            last_error = e
+            print(f"  [{name}] connection problem (attempt {attempt}/{retries}): {e.__cause__!r}")
             time.sleep(2)
 
-    raise RuntimeError(
-        f"The LLM kept refusing the '{name}' call (rate limit or connection). "
-        "Wait a minute and try again."
-    )
+    cause = repr(getattr(last_error, "__cause__", None) or last_error)
+    raise RuntimeError(f"The LLM call '{name}' failed after {retries} attempts: {cause}")
 
 
 def _coverage_note(findings: list) -> str:

@@ -17,10 +17,9 @@ class Settings(BaseSettings):
     qdrant_url: str = "http://localhost:6333"
     qdrant_api_key: str = ""
 
-    # Gemini
-    gemini_api_key: str = ""
-    gemini_model: str = "gemini-3.5-flash-lite"
-    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    # Grok
+    groq_api_key: str = ""
+    groq_model: str = "openai/gpt-oss-120b"
 
 
 settings = Settings()

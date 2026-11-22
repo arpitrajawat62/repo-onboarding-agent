@@ -27,13 +27,24 @@
     <p class="sub">Paste a GitHub repository, ask a question, and watch the agent explore folders, read files and search code to find the answer.</p>
 
     <div class="repo-form">
-      <input id="repo-url" type="text" placeholder="https://github.com/owner/repo" spellcheck="false">
+      <input id="repo-url" type="text" data-gramm="false" placeholder="https://github.com/owner/repo" spellcheck="false">
       <button id="load-btn" class="primary">Load</button>
     </div>
     <p id="repo-status" class="status"></p>
-    <ol id="stepper" class="stepper" hidden>
-      <li>Clone</li><li>Parse</li><li>Index</li>
-    </ol>
+
+    <div id="loader" class="loader" hidden>
+      <div class="loader-head">
+        <span class="spin"></span>
+        <span id="loader-title">Preparing your repository…</span>
+        <span id="loader-time" class="loader-time">0s</span>
+      </div>
+      <div class="bar"><div id="bar-fill" class="bar-fill"></div></div>
+      <ol id="stepper" class="stepper">
+        <li>Clone</li><li>Parse</li><li>Index</li>
+      </ol>
+      <p class="loader-note">Large repositories can take a few minutes.</p>
+    </div>
+
     <button id="back-btn" class="ghost back" hidden>← Back to the project</button>
   </section>
 
@@ -56,11 +67,11 @@
             <div id="pill" hidden></div>
           </div>
           <div id="legend">
-            <span><i style="background:#141414;border-color:#555"></i>folder</span>
-            <span><i style="background:#0b0b0b;border-color:#333"></i>file</span>
-            <span><i style="background:#1a3358;border-color:#5aa9ff"></i>listed</span>
-            <span><i style="background:#0d4a33;border-color:#2fe38f"></i>read</span>
-            <span><i style="background:#33235a;border-color:#b18cff"></i>hit</span>
+            <span><i style="background:#e7eaf0;border-color:#7f8798"></i>folder</span>
+            <span><i style="background:#ffffff;border-color:#aab1bf"></i>file</span>
+            <span><i style="background:#d7e8ff;border-color:#1d6fd6"></i>listed</span>
+            <span><i style="background:#c8f2df;border-color:#0b9a5f"></i>read</span>
+            <span><i style="background:#e8defe;border-color:#7a47f0"></i>hit</span>
           </div>
         </div>
 
@@ -75,7 +86,7 @@
           <div class="cta-title"><span class="dot"></span>Repository mapped <span id="cta-stats"></span></div>
           <p>Ask a question. The map slides to the side and you can watch the agent explore it.</p>
           <div class="cta-row">
-            <input id="cta-input" type="text" placeholder="Ask anything about this repository…" spellcheck="false">
+            <input id="cta-input" type="text" data-gramm="false" placeholder="Ask anything about this repository…" spellcheck="false">
             <button id="cta-go" class="primary">Ask →</button>
           </div>
           <div class="chips">
@@ -107,7 +118,7 @@
 
       <div class="composer-wrap">
         <div class="composer">
-          <textarea id="question" rows="1" placeholder="Ask anything about this repository…" disabled></textarea>
+          <textarea id="question" rows="1" data-gramm="false" placeholder="Ask anything about this repository…" disabled></textarea>
           <button id="ask-btn" class="send" aria-label="Send" disabled>↑</button>
         </div>
         <p id="ask-status" class="hint"></p>

@@ -67,7 +67,7 @@ button{font:inherit}
 .primary:hover:not(:disabled){filter:brightness(1.1)}
 .primary:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
 .status{min-height:20px;margin:12px 0 0;color:var(--muted)}
-.status.ok{color:var(--green)}
+.status.ok{color:var(--green);animation:in .35s ease both}
 .status.error{color:#ff6b7a}
 .stepper{list-style:none;display:flex;justify-content:center;gap:10px;margin:18px 0 0;padding:0}
 .stepper li{padding:6px 16px;border:1px solid #222;border-radius:20px;color:#666;font-size:12px}
@@ -75,6 +75,28 @@ button{font:inherit}
 .stepper li.done{color:#04120b;background:var(--accent);border-color:var(--accent)}
 @keyframes pulse{50%{box-shadow:0 0 14px rgba(47,227,143,.45)}}
 .back{margin-top:22px}
+
+/* ---------- loading block ---------- */
+.loader{
+  max-width:520px;margin:26px auto 0;padding:16px 18px;text-align:left;
+  background:#0a0a0a;border:1px solid #262626;border-radius:14px;
+  box-shadow:0 0 40px rgba(47,227,143,.06);
+}
+.loader-head{display:flex;align-items:center;gap:10px;font-weight:600}
+.loader-time{margin-left:auto;color:var(--muted);font:12px var(--mono)}
+.bar{height:6px;margin:14px 0;border-radius:6px;background:#1a1a1a;overflow:hidden}
+.bar-fill{
+  position:relative;overflow:hidden;height:100%;width:0;border-radius:6px;
+  background:linear-gradient(90deg,#1fb674,var(--accent));transition:width .6s ease;
+}
+.bar-fill::after{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);
+  transform:translateX(-100%);animation:shimmer 1.4s infinite;
+}
+@keyframes shimmer{to{transform:translateX(100%)}}
+.loader .stepper{justify-content:flex-start;margin:0}
+.loader-note{margin:10px 0 0;color:#5e5e5e;font-size:12px}
 
 /* ---------- workspace: map on the left, chat on the right ---------- */
 .workspace{
@@ -119,12 +141,12 @@ button{font:inherit}
 .icon-btn:hover{border-color:var(--accent)}
 #graph-pane{
   position:relative;flex:1;min-height:0;overflow:hidden;
-  background:radial-gradient(400px 260px at 80% 0%,rgba(47,227,143,.06),transparent 70%),#050505;
+  background:#ffffff;
 }
 #graph{width:100%;height:100%;cursor:grab}
 #graph-empty{
   position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:0 20px;
-  text-align:center;color:var(--muted);font-size:12px;pointer-events:none;
+  text-align:center;color:#5e6675;font-size:12px;pointer-events:none;
 }
 #pill{
   position:absolute;bottom:10px;left:10px;max-width:calc(100% - 20px);
@@ -170,40 +192,40 @@ button{font:inherit}
 .cta-row input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,227,143,.15)}
 .cta .chips{margin-top:12px}
 
-/* ---------- the tree drawing ---------- */
-.link{stroke:#2a2a2a;stroke-width:1.2px}
+/* ---------- the tree drawing (light canvas) ---------- */
+.link{stroke:#c3c9d4;stroke-width:1.3px}
 .node,.link{transition:opacity .3s}
-.node{color:var(--muted);cursor:default}
-.node circle.body{fill:#0b0b0b;stroke:#333}
-.node.dir circle.body{fill:#141414;stroke:#555}
-.node.seen circle.body{stroke:#777}
-.node.listed{color:var(--blue)}
-.node.listed circle.body{fill:#1a3358;stroke:var(--blue)}
-.node.match{color:var(--violet)}
-.node.match circle.body{fill:#33235a;stroke:var(--violet)}
-.node.read{color:var(--green)}
-.node.read circle.body{fill:#0d4a33;stroke:var(--green)}
-.node.visited circle.body{filter:drop-shadow(0 0 6px currentColor)}
-.node.dir:hover circle.body{stroke:var(--accent)}
-.halo{fill:none;stroke:var(--accent);stroke-width:2;opacity:0;transform-box:fill-box;transform-origin:center}
+.node{color:#6b7385;cursor:default}
+.node circle.body{fill:#ffffff;stroke:#aab1bf;stroke-width:1.4px}
+.node.dir circle.body{fill:#e7eaf0;stroke:#7f8798}
+.node.seen circle.body{stroke:#4b5565}
+.node.listed{color:#1d6fd6}
+.node.listed circle.body{fill:#d7e8ff;stroke:#1d6fd6}
+.node.match{color:#7a47f0}
+.node.match circle.body{fill:#e8defe;stroke:#7a47f0}
+.node.read{color:#0b9a5f}
+.node.read circle.body{fill:#c8f2df;stroke:#0b9a5f}
+.node.visited circle.body{filter:drop-shadow(0 0 5px currentColor)}
+.node.dir:hover circle.body{stroke:#0b9a5f}
+.halo{fill:none;stroke:#0b9a5f;stroke-width:2;opacity:0;transform-box:fill-box;transform-origin:center}
 .node.current .halo{animation:halo 1.4s ease-out infinite}
 @keyframes halo{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(3.2)}}
 .node text{
-  fill:#b5b5b5;font:11px var(--mono);opacity:0;pointer-events:none;
-  paint-order:stroke;stroke:#050505;stroke-width:3px;
+  fill:#1f2733;font:11px var(--mono);opacity:0;pointer-events:none;
+  paint-order:stroke;stroke:#ffffff;stroke-width:3px;
 }
 .node.show text,.node.visited text{opacity:.95}
-/* zoomed far out: only the top folders keep their labels, kept readable */
+/* zoomed far out: only the top folders keep their labels */
 #graph.far .node text{opacity:0}
 #graph.far .node.top text,#graph.far .node.visited text{
   opacity:.95;font-size:calc(11px / var(--k,1));stroke-width:calc(3px / var(--k,1));
 }
 /* while the agent works, fade everything it has not touched */
-#graph.exploring .node:not(.visited):not(.seen):not(.current){opacity:.38}
+#graph.exploring .node:not(.visited):not(.seen):not(.current){opacity:.4}
 #graph.exploring .link{opacity:.5}
 .trail{
-  fill:none;stroke:var(--accent);stroke-width:1.6;stroke-dasharray:6 5;
-  animation:dash 1s linear infinite;filter:drop-shadow(0 0 4px var(--accent));
+  fill:none;stroke:#0b9a5f;stroke-width:2;stroke-dasharray:6 5;
+  animation:dash 1s linear infinite;filter:drop-shadow(0 0 3px rgba(11,154,95,.5));
 }
 @keyframes dash{to{stroke-dashoffset:-22}}
 

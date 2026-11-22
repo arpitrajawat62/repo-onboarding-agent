@@ -241,6 +241,7 @@ const Graph = (() => {
 const landing = $("landing"), workspace = $("workspace");
 const repoUrlInput = $("repo-url"), loadBtn = $("load-btn"), repoStatus = $("repo-status");
 const stepper = $("stepper"), stepEls = [...stepper.children], backBtn = $("back-btn");
+const loader = $("loader"), loaderTitle = $("loader-title"), loaderTime = $("loader-time"), barFill = $("bar-fill");
 const repoChip = $("repo-chip"), repoName = $("repo-name");
 const changeBtn = $("change-btn"), mapBtn = $("map-btn"), fitBtn = $("fit-btn"), expandBtn = $("expand-btn");
 const thread = $("thread"), inner = $("thread-inner");
@@ -251,12 +252,22 @@ const srcList = $("src-list"), srcEmpty = $("src-empty");
 const cta = $("cta"), ctaInput = $("cta-input"), ctaGo = $("cta-go"), ctaStats = $("cta-stats");
 
 const DEFAULT_HINT = "The agent can make mistakes. Open the steps to check what it actually read.";
+const STEP_MS = 900;      // how long each step stays on screen before the next one
+const STAGES = {
+  pending:  { pct: 6,   title: "Starting…" },
+  cloning:  { pct: 25,  title: "Cloning the repository…" },
+  parsing:  { pct: 55,  title: "Reading and parsing files…" },
+  indexing: { pct: 80,  title: "Indexing the code for search…" },
+  ready:    { pct: 100, title: "Done" },
+};
 
 let repoId = localStorage.getItem("repoId");
 let sessionId = localStorage.getItem("sessionId");
 let repoReady = false, asking = false, shown = 0, timer = null, t0 = 0;
 let repoGen = 0, askGen = 0, treeFor = null, treeReady = Promise.resolve();
 let cur = null, stick = true, expanded = true, lastDesc = "";
+let queue = [], received = 0, pumping = false, pendingDone = null, instantOnce = false;
+let loadTimer = null, loadT0 = 0;
 const sources = new Set();
 
 const post = (body) => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -295,7 +306,10 @@ function ensureTree() {
         mapMeta.textContent = stats;
         ctaStats.textContent = "· " + stats;
       })
-      .catch(() => { treeFor = null; });
+      .catch((e) => {
+        graphEmpty.hidden = false;
+        graphEmpty.textContent = "Could not load the repository tree: " + e.message;
+      });
   }
   return treeReady;
 }
@@ -344,10 +358,25 @@ function goChat(q) {
   if (q) askQuestion(q);
 }
 
+// ---- loading block
+function startLoadTimer() {
+  if (loadTimer) return;
+  loadT0 = Date.now();
+  const tick = () => { loaderTime.textContent = Math.round((Date.now() - loadT0) / 1000) + "s"; };
+  tick();
+  loadTimer = setInterval(tick, 1000);
+}
+function stopLoadTimer() { clearInterval(loadTimer); loadTimer = null; }
+function hideLoader() { stopLoadTimer(); loader.hidden = true; }
+
 function setStepper(status) {
-  stepper.hidden = false;
+  const info = STAGES[status] || STAGES.pending;
+  loader.hidden = false;
+  loaderTitle.textContent = info.title;
+  barFill.style.width = info.pct + "%";
   const idx = status === "ready" ? stepEls.length : Math.max(0, ["cloning", "parsing", "indexing"].indexOf(status));
   stepEls.forEach((li, i) => { li.classList.toggle("done", i < idx); li.classList.toggle("active", i === idx); });
+  if (status === "ready") stopLoadTimer(); else startLoadTimer();
 }
 
 // ---- thread helpers
@@ -368,6 +397,7 @@ function clearThread() {
   inner.querySelectorAll(".msg").forEach((m) => m.remove());
   welcome.hidden = false;
   cur = null; shown = 0; lastDesc = "";
+  received = 0; queue = []; pendingDone = null;
   resetSources();
 }
 
@@ -445,12 +475,14 @@ async function loadRepo() {
   if (!url) return setStatus("Please enter a repository URL.", "error");
 
   loadBtn.disabled = true; repoReady = false; asking = false; askGen++; stopTimer(); refresh();
-  clearThread(); Graph.clear(); treeFor = null; graphEmpty.hidden = false; pill.hidden = true;
+  clearThread(); Graph.clear(); treeFor = null; pill.hidden = true;
+  graphEmpty.hidden = false; graphEmpty.textContent = "Drawing the repository tree…";
   mapMeta.textContent = ""; ctaStats.textContent = "";
   sessionId = null; localStorage.removeItem("sessionId");
-  backBtn.hidden = true; stepper.hidden = true;
+  backBtn.hidden = true;
   setStage("tree");
-  setStatus("Submitting…"); setHint("");
+  setHint(""); setStatus("");
+  hideLoader(); setStepper("pending");          // show the loading block right away
   try {
     const d = await api("/repos", post({ repo_url: url }));
     repoId = d.repo_id;
@@ -459,6 +491,7 @@ async function loadRepo() {
     pollRepo(++repoGen);
   } catch (e) {
     loadBtn.disabled = false;
+    hideLoader();
     setStatus(e.message, "error");
   }
 }
@@ -467,22 +500,33 @@ async function pollRepo(my) {
   try {
     const d = await api(`/repos/${repoId}/status`);
     if (my !== repoGen) return;
+
     if (d.status === "ready") {
       repoReady = true; loadBtn.disabled = false; refresh();
-      setStatus(`Ready · ${d.chunk_count} chunks indexed`, "ok");
-      const showStepper = !stepper.hidden;
-      if (showStepper) setStepper("ready");
-      setTimeout(() => { if (my === repoGen) showWorkspace(sessionId ? "chat" : "tree"); }, showStepper ? 500 : 0);
+      const wasLoading = !loader.hidden;
+      if (wasLoading) {
+        setStepper("ready");                     // bar fills to 100%, every step ticked
+        setTimeout(() => {                       // then the loader gives way to the Ready message
+          if (my !== repoGen) return;
+          hideLoader();
+          setStatus(`Ready · ${d.chunk_count} chunks indexed`, "ok");
+        }, 700);
+        setTimeout(() => { if (my === repoGen) showWorkspace(sessionId ? "chat" : "tree"); }, 2200);
+      } else {                                   // e.g. a page refresh on a repo that is already ready
+        setStatus(`Ready · ${d.chunk_count} chunks indexed`, "ok");
+        showWorkspace(sessionId ? "chat" : "tree");
+      }
     } else if (d.status === "failed") {
-      askGen++; loadBtn.disabled = false; stepper.hidden = true;
+      askGen++; loadBtn.disabled = false; hideLoader();
       setStatus("Failed: " + d.error, "error");
     } else {
-      setStatus("Working…"); setStepper(d.status);
+      setStatus("");
+      setStepper(d.status);
       setTimeout(() => pollRepo(my), 1500);
     }
   } catch (e) {
     if (my !== repoGen) return;
-    askGen++; loadBtn.disabled = false; stepper.hidden = true;
+    askGen++; loadBtn.disabled = false; hideLoader();
     if (e.status === 404) { repoId = null; localStorage.removeItem("repoId"); }
     setStatus(e.status === 404 ? "The backend no longer has this repository. Click Load to add it again." : e.message, "error");
   }
@@ -495,11 +539,14 @@ async function askQuestion(text) {
 
   question.value = ""; autosize();
   welcome.hidden = true; setHint("");
-  asking = true; refresh(); Graph.reset(); resetSources(); shown = 0; lastDesc = "";
+  asking = true; refresh(); Graph.reset(); resetSources();
+  shown = 0; received = 0; queue = []; pendingDone = null; pumping = false; instantOnce = false; lastDesc = "";
   addUser(q);
   cur = addAgent();
   scrollDown(true);
   t0 = Date.now();
+  Graph.setActive(true);
+  pill.hidden = false; pill.textContent = "Starting…";
   try {
     const d = await api("/ask", post({ repo_id: repoId, question: q }));
     sessionId = d.session_id;
@@ -520,34 +567,63 @@ async function pollAnswer(my) {
     await ensureTree();
 
     if (!cur) {                                   // restored after a page refresh
+      instantOnce = true;                         // steps that already happened appear at once
       welcome.hidden = true;
       addUser(d.question);
       cur = addAgent();
     }
+
     const running = d.status === "running";
-    if (running) { asking = true; refresh(); }
-
-    d.findings.slice(shown).forEach(addStep);
-    shown = d.findings.length;
-    if (shown) lastDesc = describe(d.findings[shown - 1]);
-
-    Graph.setActive(running);
-    pill.hidden = !running;
-    pill.textContent = lastDesc ? `${lastDesc} · step ${shown}` : "Starting…";
-    scrollDown();
-
     if (running) {
+      asking = true; refresh();
+      Graph.setActive(true);
       if (!t0) t0 = Date.now();
-      if (!timer) startTimer(); else tickMeta();
-      return setTimeout(() => pollAnswer(my), 1200);
+      if (!timer) startTimer();
     }
-    finish(d);
+
+    d.findings.slice(received).forEach((f) => queue.push(f));
+    received = d.findings.length;
+    pump(my);
+
+    if (running) return setTimeout(() => pollAnswer(my), 1000);
+    pendingDone = d;                              // finish once every step has been shown
+    pump(my);
   } catch (e) {
     if (my !== askGen) return;
     if (e.status === 404) { sessionId = null; localStorage.removeItem("sessionId"); }
     if (!cur) { asking = false; refresh(); return; }
     fail(e.status === 404 ? "That session is gone (the backend was restarted). Please ask again." : e.message);
   }
+}
+
+// shows the queued steps one at a time, then finishes
+function pump(my) {
+  if (instantOnce) {
+    instantOnce = false;
+    while (queue.length) showStep(queue.shift());
+  }
+  if (pumping) return;
+  pumping = true;
+  const next = () => {
+    if (my !== askGen) { pumping = false; return; }
+    if (queue.length) {
+      showStep(queue.shift());
+      return setTimeout(next, STEP_MS);
+    }
+    pumping = false;
+    if (pendingDone) { const d = pendingDone; pendingDone = null; finish(d); }
+  };
+  next();
+}
+
+function showStep(f) {
+  addStep(f);
+  shown++;
+  lastDesc = describe(f);
+  pill.hidden = false;
+  pill.textContent = `${lastDesc} · step ${shown}`;
+  tickMeta();
+  scrollDown();
 }
 
 function addStep(f) {
@@ -566,6 +642,7 @@ function addStep(f) {
 
 function finish(d) {
   stopTimer(); asking = false; refresh(); pill.hidden = true;
+  Graph.setActive(false);
   if (d.status === "failed") return fail("The agent failed: " + d.error);
 
   const secs = t0 ? Math.round((Date.now() - t0) / 1000) + "s" : "";
@@ -590,6 +667,7 @@ function finish(d) {
 }
 
 function fail(message) {
+  queue = []; pendingDone = null;
   stopTimer(); asking = false; refresh(); pill.hidden = true; Graph.setActive(false);
   if (!cur) return setHint(message, "error");
   cur.el.classList.add("failed");
