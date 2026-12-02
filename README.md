@@ -190,8 +190,3 @@ The tree shows the main files; the agent, embedding and vector-store modules sit
 
 ---
 
-## Author
-
-**Arpit**: [arpit.itsfolio.tech](https://arpit.itsfolio.tech) · [GitHub](https://github.com/arpitrajawat62)
-
-Built as a minor project at ITM University, Gwalior.
