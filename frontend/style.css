@@ -108,10 +108,14 @@ button{font:inherit}
 .workspace.stage-chat{--mapw:420px}
 .workspace.stage-chat.map-off{--mapw:0px}
 
-.map{position:relative;min-width:0;min-height:0;overflow:hidden;background:#050505}
+/* the map column is a flex column, so nothing below depends on percentage heights */
+.map{
+  position:relative;min-width:0;min-height:0;overflow:hidden;background:#050505;
+  display:flex;flex-direction:column;
+}
 .workspace.stage-chat .map{border-right:1px solid var(--line)}
 .map-inner{
-  height:100%;min-width:0;display:flex;flex-direction:column;gap:12px;
+  flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;gap:12px;
   padding:20px 5vw;transition:padding .65s;
 }
 .workspace.stage-chat .map-inner{padding:14px}
@@ -139,11 +143,14 @@ button{font:inherit}
   background:#141414;color:#cfcfcf;cursor:pointer;text-transform:none;letter-spacing:0;
 }
 .icon-btn:hover{border-color:var(--accent)}
+
+/* the white canvas; the svg fills it absolutely */
 #graph-pane{
   position:relative;flex:1;min-height:0;overflow:hidden;
   background:#ffffff;
 }
-#graph{width:100%;height:100%;cursor:grab}
+#graph{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+#graph:active{cursor:grabbing}
 #graph-empty{
   position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:0 20px;
   text-align:center;color:#5e6675;font-size:12px;pointer-events:none;
@@ -191,13 +198,16 @@ button{font:inherit}
 }
 .cta-row input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,227,143,.15)}
 .cta .chips{margin-top:12px}
+/* on short screens, give the tree more room */
+@media(max-height:760px){.cta p{display:none}.cta{padding:12px 14px}}
 
 /* ---------- the tree drawing (light canvas) ---------- */
-.link{stroke:#c3c9d4;stroke-width:1.3px}
+/* non-scaling-stroke keeps lines the same width on screen at every zoom level */
+.link{stroke:#b4bccb;stroke-width:1.5px;vector-effect:non-scaling-stroke}
 .node,.link{transition:opacity .3s}
 .node{color:#6b7385;cursor:default}
-.node circle.body{fill:#ffffff;stroke:#aab1bf;stroke-width:1.4px}
-.node.dir circle.body{fill:#e7eaf0;stroke:#7f8798}
+.node circle.body{fill:#ffffff;stroke:#9aa3b3;stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.node.dir circle.body{fill:#e7eaf0;stroke:#6f7788}
 .node.seen circle.body{stroke:#4b5565}
 .node.listed{color:#1d6fd6}
 .node.listed circle.body{fill:#d7e8ff;stroke:#1d6fd6}
@@ -207,7 +217,10 @@ button{font:inherit}
 .node.read circle.body{fill:#c8f2df;stroke:#0b9a5f}
 .node.visited circle.body{filter:drop-shadow(0 0 5px currentColor)}
 .node.dir:hover circle.body{stroke:#0b9a5f}
-.halo{fill:none;stroke:#0b9a5f;stroke-width:2;opacity:0;transform-box:fill-box;transform-origin:center}
+.halo{
+  fill:none;stroke:#0b9a5f;stroke-width:2px;vector-effect:non-scaling-stroke;
+  opacity:0;transform-box:fill-box;transform-origin:center;
+}
 .node.current .halo{animation:halo 1.4s ease-out infinite}
 @keyframes halo{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(3.2)}}
 .node text{
@@ -224,10 +237,13 @@ button{font:inherit}
 #graph.exploring .node:not(.visited):not(.seen):not(.current){opacity:.4}
 #graph.exploring .link{opacity:.5}
 .trail{
-  fill:none;stroke:#0b9a5f;stroke-width:2;stroke-dasharray:6 5;
+  fill:none;stroke:#0b9a5f;stroke-width:2.2px;stroke-dasharray:6 5;vector-effect:non-scaling-stroke;
   animation:dash 1s linear infinite;filter:drop-shadow(0 0 3px rgba(11,154,95,.5));
 }
 @keyframes dash{to{stroke-dashoffset:-22}}
+/* the tree grows in level by level (the delay is set per element in app.js) */
+@keyframes grow{from{opacity:0}}
+.node.enter,.link.enter{animation:grow .45s ease backwards}
 
 /* ---------- thread ---------- */
 .thread{flex:1;min-height:0;overflow-y:auto;padding:28px 24px 12px}

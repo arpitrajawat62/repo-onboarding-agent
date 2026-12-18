@@ -9,21 +9,45 @@ const Graph = (() => {
   const svg = d3.select("#graph");
   const vp = svg.append("g");                      // everything inside here pans/zooms
   const linkG = vp.append("g"), trailG = vp.append("g"), nodeG = vp.append("g");
+
+  const ROW = 16;            // vertical space between nodes
+  const COL = 130;           // horizontal space between levels
+  const FAR_K = 0.4;         // below this zoom level, small labels are hidden
+  const OPEN_BUDGET = 120;   // open folders level by level until about this many nodes are visible
+
   const zoom = d3.zoom().scaleExtent([0.05, 4]).on("zoom", (e) => {
     vp.attr("transform", e.transform);
-    svg.classed("far", e.transform.k < 0.45).style("--k", e.transform.k);   // far = hide small labels
+    svg.classed("far", e.transform.k < FAR_K).style("--k", e.transform.k);
   });
   svg.call(zoom).on("dblclick.zoom", null);
-
-  const ROW = 18;    // vertical space between nodes
-  const COL = 130;   // horizontal space between levels
 
   let byId = new Map(), kids = new Map(), laid = new Map();
   let open = new Set(["."]);
   let nodeSel = null, trail = [], pos = ".", active = false, intro = false;
   const sets = { listed: new Set(), read: new Set(), match: new Set(), seen: new Set() };
 
-  // receive the flat list from the backend and draw the FULL tree (every folder open)
+  // open folders breadth-first until the visible node count would pass the budget
+  function autoOpen() {
+    const result = new Set(["."]);
+    const top = kids.get(".") || [];
+    let visible = 1 + top.length;
+    let level = top.filter((n) => kids.has(n.id));
+    while (level.length) {
+      const next = [];
+      for (const dir of level) {
+        const children = kids.get(dir.id);
+        if (visible + children.length > OPEN_BUDGET) continue;
+        result.add(dir.id);
+        visible += children.length;
+        children.forEach((c) => { if (kids.has(c.id)) next.push(c); });
+      }
+      level = next;
+    }
+    return result;
+  }
+
+  // receive the flat list from the backend and draw the tree.
+  // returns true when every folder ended up open (small repos), false when only the top levels are open
   function setTree(data) {
     clear();
     const nodes = data.nodes.map((n) => ({ ...n }));
@@ -37,19 +61,13 @@ const Graph = (() => {
     kids.forEach((list) =>
       list.sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : a.type === "dir" ? -1 : 1))
     );
-    open = new Set(kids.keys());
+    open = autoOpen();
     intro = true;                                  // the first draw grows level by level
     render(true);
+    return [...kids.keys()].every((id) => open.has(id));
   }
 
   const radius = (n) => (n.id === "." ? 8 : n.type === "dir" ? 5 : 3);
-
-  function fadeIn(sel, depthOf) {
-    sel.style("opacity", 0)
-      .transition().delay((d) => depthOf(d) * 140).duration(450)
-      .style("opacity", 1)
-      .on("end", function () { d3.select(this).style("opacity", null); });
-  }
 
   function render(refit) {
     if (!byId.has(".")) return;
@@ -57,11 +75,15 @@ const Graph = (() => {
     d3.tree().nodeSize([ROW, COL])(root);
     const list = root.descendants();
     laid = new Map(list.map((d) => [d.data.id, d]));
+    const enterClass = intro ? " enter" : "";
 
-    const links = linkG.selectAll("path")
+    linkG.selectAll("path")
       .data(root.links(), (d) => d.target.data.id)
-      .join("path")
-      .attr("class", "link")
+      .join((enter) =>
+        enter.append("path")
+          .attr("class", "link" + enterClass)
+          .style("animation-delay", (d) => (intro ? d.target.depth * 140 : 0) + "ms")
+      )
       .attr("fill", "none")
       .attr("d", d3.linkHorizontal().x((d) => d.y).y((d) => d.x));
 
@@ -69,7 +91,8 @@ const Graph = (() => {
       .data(list, (d) => d.data.id)
       .join((enter) => {
         const g = enter.append("g")
-          .attr("class", (d) => "node " + d.data.type)
+          .attr("class", (d) => "node " + d.data.type + enterClass)
+          .style("animation-delay", (d) => (intro ? d.depth * 140 : 0) + "ms")
           .on("click", (e, d) => toggle(d.data.id));
         g.append("circle").attr("class", "halo").attr("r", (d) => radius(d.data) + 3);
         g.append("circle").attr("class", "body").attr("r", (d) => radius(d.data));
@@ -88,11 +111,7 @@ const Graph = (() => {
       return n.name + (closed ? "  +" : "");
     });
 
-    if (intro) {
-      fadeIn(links, (d) => d.target.depth);
-      fadeIn(nodeSel, (d) => d.depth);
-      intro = false;
-    }
+    intro = false;
     paint();
     if (refit) fit(list);
   }
@@ -120,13 +139,13 @@ const Graph = (() => {
       });
   }
 
-  // overview: the whole tree centred in the pane
+  // overview: the whole visible tree centred in the pane
   function fit(list) {
     if (!list || !list.length) return;
     const w = pane.clientWidth, h = pane.clientHeight;
     if (!w || !h) return;
     const [x0, x1] = d3.extent(list, (n) => n.x), [y0, y1] = d3.extent(list, (n) => n.y);
-    const k = Math.max(0.05, Math.min(1.2, 0.92 * Math.min(w / (y1 - y0 + COL), h / (x1 - x0 + 40))));
+    const k = Math.max(0.12, Math.min(1.2, 0.92 * Math.min(w / (y1 - y0 + COL), h / (x1 - x0 + 40))));
     svg.transition().duration(600).call(
       zoom.transform,
       d3.zoomIdentity.translate(w / 2 - (k * (y0 + y1)) / 2, h / 2 - (k * (x0 + x1)) / 2).scale(k)
@@ -297,13 +316,14 @@ function ensureTree() {
     const id = (treeFor = repoId);
     treeReady = api(`/repos/${id}/tree`)
       .then((d) => {
-        Graph.setTree(d);
+        const allOpen = Graph.setTree(d);
         graphEmpty.hidden = true;
-        expanded = true; expandBtn.textContent = "Collapse";
+        expanded = allOpen;
+        expandBtn.textContent = allOpen ? "Collapse" : "Expand all";
         const dirs = d.nodes.filter((n) => n.type === "dir").length - 1;
         const files = d.nodes.filter((n) => n.type === "file").length;
         const stats = `${files} files · ${dirs} folders${d.truncated ? " (partial)" : ""}`;
-        mapMeta.textContent = stats;
+        mapMeta.textContent = allOpen ? stats : stats + " · top levels shown";
         ctaStats.textContent = "· " + stats;
       })
       .catch((e) => {
@@ -719,8 +739,11 @@ expandBtn.addEventListener("click", () => {
   reframe();
 });
 
+// refit the map whenever its own size changes: first show, window resize, the slide into chat mode
 let resizeTimer;
-window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(reframe, 200); });
+const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(reframe, 150); };
+window.addEventListener("resize", onResize);
+if (window.ResizeObserver) new ResizeObserver(onResize).observe($("graph-pane"));
 
 // ---- start
 const small = matchMedia("(max-width: 900px)").matches;
